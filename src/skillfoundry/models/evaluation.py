@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -15,10 +16,65 @@ class EvaluationType(StrEnum):
     CONTAINS = "contains"
     REGEX = "regex"
     STRUCTURED = "structured"
+    SCHEMA_VALIDATION = "schema_validation"
     LLM_JUDGE = "llm_judge"
     COMMAND_RESULT = "command_result"
     FILE_DIFF = "file_diff"
     PYTHON_AST = "python_ast"
+    COMPOSITE = "composite"
+
+
+class StructuredJSONSpec(BaseModel):
+    """Specification for deterministic structured JSON validation."""
+
+    expected_json: dict[str, Any] | list[Any] | None = None
+    required_keys: list[str] = Field(default_factory=list)
+    exact_keys: bool = False
+    subset_match: bool = False
+
+
+class SchemaValidationSpec(BaseModel):
+    """Specification for deterministic JSON schema validation."""
+
+    schema_def: dict[str, Any]
+
+
+class FileDiffSpec(BaseModel):
+    """Specification for validating unified file diffs without modifying disk."""
+
+    expected_files: list[str] = Field(default_factory=list)
+    required_additions: list[str] = Field(default_factory=list)
+    required_removals: list[str] = Field(default_factory=list)
+    forbidden_patterns: list[str] = Field(default_factory=list)
+
+
+class CommandResultSpec(BaseModel):
+    """Specification for validating a structured command-result payload (no host execution)."""
+
+    expected_exit_code: int = 0
+    stdout_contains: list[str] = Field(default_factory=list)
+    stdout_regex: str | None = None
+    stderr_contains: list[str] = Field(default_factory=list)
+    stderr_must_be_empty: bool = False
+
+
+class CompositeSubCheck(BaseModel):
+    """A single deterministic sub-check inside a composite evaluation task."""
+
+    evaluation_type: EvaluationType
+    expected_output: str | None = None
+    expected_pattern: str | None = None
+    structured_spec: StructuredJSONSpec | None = None
+    schema_spec: SchemaValidationSpec | None = None
+    file_diff_spec: FileDiffSpec | None = None
+    command_result_spec: CommandResultSpec | None = None
+
+
+class CompositeSpec(BaseModel):
+    """Specification combining multiple deterministic sub-checks."""
+
+    mode: Literal["all", "any"] = "all"
+    checks: list[CompositeSubCheck] = Field(min_length=1)
 
 
 class EvaluationTask(BaseModel):
@@ -32,6 +88,11 @@ class EvaluationTask(BaseModel):
     criteria: list[str] = Field(default_factory=list)
     expected_output: str | None = None
     expected_pattern: str | None = None
+    structured_spec: StructuredJSONSpec | None = None
+    schema_spec: SchemaValidationSpec | None = None
+    file_diff_spec: FileDiffSpec | None = None
+    command_result_spec: CommandResultSpec | None = None
+    composite_spec: CompositeSpec | None = None
     category: str = ""
     difficulty: str = "medium"
 
